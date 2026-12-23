@@ -33,6 +33,15 @@
   </div>
   <div id="rotate-note">For the best view, rotate your phone to landscape.</div>
   <button id="landscape" class="landscape-btn">⛶ Landscape</button>
-  <script type="module" src="./src/main.js"></script>
+  <script type="module">
+    const el = document.getElementById('loading');
+    import('./src/main.js?v=4').catch((err) => {
+      el.classList.remove('done');
+      el.style.background = '#7a1f2be6';
+      el.style.maxWidth = '92vw';
+      el.style.whiteSpace = 'normal';
+      el.textContent = 'Load error: ' + (err?.message || err);
+    });
+  </script>
 </body>
 </html>
