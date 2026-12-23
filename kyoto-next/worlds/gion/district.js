@@ -509,4 +509,164 @@ function buildMachiya(scene, x, z, side, variant = 0) {
   return g;
 }
 
-// --- MOBILE-OPTIMIZED STREET LA
+// --- MOBILE-OPTIMIZED STREET LA// --- MOBILE-OPTIMIZED STREET LANTERN (NO PER-LANTERN POINTLIGHTS) ---
+function buildLantern(scene, x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  scene.add(g);
+  cyl(g, 0.08, 0.12, 2.2, M.woodDark, 0, 1.1, 0, 8, true);
+  box(g, 0.68, 0.74, 0.68, M.lantern, 0, 2.38, 0, false);
+  box(g, 0.92, 0.11, 0.92, M.dark, 0, 2.8, 0, false);
+  box(g, 0.76, 0.11, 0.76, M.dark, 0, 3.06, 0, false).rotation.y = Math.PI / 4;
+  box(g, 0.12, 0.18, 0.12, M.gold, 0, 3.2, 0, false);
+  addHalo(g, 0, 2.38, 0, 2.4, false);
+  addWarmPool(scene, x, z, 4.8, 4.8, 0.028);
+}
+
+// --- PAINTED ALPHA-CUTOUT SAKURA TREE (REPLACES ICOSAHEDRON BALLS) ---
+function branchBetween(parent, a, b, r) {
+  const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+  const dir = new THREE.Vector3().subVectors(vb, va);
+  const len = dir.length();
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.68, r, len, 7), M.bark);
+  mesh.position.copy(va).add(vb).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  mesh.castShadow = true;
+  parent.add(mesh);
+}
+
+function buildSakura(scene, x, z, scale = 1) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.scale.setScalar(scale);
+  scene.add(g);
+
+  branchBetween(g, [0, 0, 0], [0.1, 2.2, -0.06], 0.26);
+  branchBetween(g, [0.1, 2.15, -0.06], [-0.06, 3.9, 0.05], 0.18);
+
+  const tips = [[0, 4.45, 0]];
+  for (let k = 0; k < 5; k++) {
+    const a = (k * Math.PI * 2) / 5 + x * 0.17;
+    const reach = 1.45 + (k % 2) * 0.38;
+    const ty = 3.45 + (k % 3) * 0.42;
+    const tx = Math.cos(a) * reach, tz = Math.sin(a) * reach;
+    branchBetween(g, [0.04, 1.9 + (k % 2) * 0.35, 0], [tx, ty, tz], 0.11);
+    tips.push([tx, ty + 0.2, tz]);
+  }
+
+  for (let b = 0; b < tips.length; b++) {
+    const [bx, by, bz] = tips[b];
+    for (let c = 0; c < 3; c++) {
+      const card = new THREE.Mesh(foliageCardGeo, M.sakuraFoliage);
+      card.position.set(bx + Math.cos(c * 2.1 + b) * 0.36, by + (c - 1) * 0.22, bz + Math.sin(c * 2.1 + b) * 0.36);
+      card.rotation.set(c === 2 ? -0.45 : (c - 0.5) * 0.28, (c * Math.PI) / 3 + b * 0.7, (c - 1) * 0.2);
+      card.scale.setScalar(b === 0 ? 1.18 : 0.94);
+      card.castShadow = true;
+      card.receiveShadow = true;
+      g.add(card);
+    }
+  }
+}
+
+  });
+  for (let i = 0; i < 8; i++) {
+    const pGeo = new THREE.CircleGeometry(0.95 + (i % 3) * 0.35, 14);
+    const puddle = new THREE.Mesh(pGeo, puddleMat);
+    puddle.rotation.x = -Math.PI / 2;
+    puddle.scale.set(1.4, 0.85, 1);
+    puddle.position.set((i % 2 === 0 ? -1 : 1) * (1.3 + (i % 3) * 0.9), 0.008, -14 + i * 5.2);
+    scene.add(puddle);
+  }
+
+  // Shirakawa-style Canal & Stone Embankment at z = -25
+  const canalWater = new THREE.Mesh(
+    new THREE.PlaneGeometry(70, 12.6),
+    new THREE.MeshPhysicalMaterial({ color: 0x3b94ab, roughness: 0.09, metalness: 0.16, clearcoat: 1.0, transparent: true, opacity: 0.92 })
+  );
+  canalWater.rotation.x = -Math.PI / 2;
+  canalWater.position.set(0, -0.06, -25);
+  scene.add(canalWater);
+  box(scene, 70, 0.5, 0.9, M.stone, 0, -0.04, -18.5, true);
+  box(scene, 70, 0.5, 0.9, M.stone, 0, -0.04, -31.5, true);
+
+  // Detailed Walkable Arched Wooden/Stone Bridge spanning z = -18.5 to -31.5
+  const bridge = new THREE.Group();
+  bridge.position.set(0, 0, -25);
+  scene.add(bridge);
+  const segs = 11, span = 13.8;
+  for (let i = 0; i < segs; i++) {
+    const t = i / (segs - 1);
+    const zPos = (t - 0.5) * span;
+    const archY = Math.sin(t * Math.PI) * 0.42;
+    const slope = Math.cos(t * Math.PI) * 0.09;
+    box(bridge, 6.4, 0.22, span / segs + 0.14, M.woodLight, 0, archY + 0.04, zPos, true).rotation.x = -slope;
+    for (const sx of [-3.05, 3.05]) {
+      if (i % 2 === 0) {
+        cyl(bridge, 0.08, 0.09, 0.95, M.vermilion, sx, archY + 0.52, zPos, 8, true);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), M.gold);
+        cap.position.set(sx, archY + 1.04, zPos);
+        bridge.add(cap);
+      }
+      box(bridge, 0.12, 0.11, span / segs + 0.16, M.vermilion, sx, archY + 0.92, zPos, false).rotation.x = -slope;
+      box(bridge, 0.08, 0.07, span / segs + 0.16, M.woodDark, sx, archY + 0.54, zPos, false).rotation.x = -slope;
+    }
+  }
+
+  // Varied Multi-Story Machiya Rows along Gion Street (skipping canal gap at z = -25)
+  const buildingZ = [-36, -13, -4, 5, 14, 23];
+  for (let i = 0; i < buildingZ.length; i++) {
+    const z = buildingZ[i];
+    buildMachiya(scene, -11.4, z, -1, i);
+    buildMachiya(scene, 11.4, z, 1, i + 2);
+  }
+
+  // Overhead Festival Chochin Lantern Garlands
+  const cableMat = mat('#222634', { roughness: 0.8 });
+  for (const z of [-12, 2, 16]) {
+    const pts = [];
+    for (let k = 0; k <= 10; k++) {
+      const t = k / 10;
+      pts.push(new THREE.Vector3((t - 0.5) * 16.4, 6.2 - Math.sin(t * Math.PI) * 0.95, z));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.022, 5, false), cableMat));
+    for (let j = 1; j <= 5; j++) {
+      const p = curve.getPoint(j / 6);
+      const isRed = j % 2 === 1;
+      const ch = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), isRed ? M.lanternRed : M.lantern);
+      ch.scale.set(0.88, 1.25, 0.88);
+      ch.position.set(p.x, p.y - 0.3, p.z);
+      scene.add(ch);
+      addHalo(scene, p.x, p.y - 0.3, p.z, 1.4, isRed);
+    }
+  }
+
+  // Street Lanterns + 2 Strategic Mobile-Friendly Warm Accent Lights
+  for (const z of [-16, -7, 2, 11, 20]) {
+    buildLantern(scene, -5.65, z);
+    buildLantern(scene, 5.65, z + 2);
+  }
+  const streetWarmA = new THREE.PointLight('#ffb05c', 1.8, 28, 1.4);
+  streetWarmA.position.set(0, 4.2, 4);
+  scene.add(streetWarmA);
+  const streetWarmB = new THREE.PointLight('#ffb05c', 1.6, 28, 1.4);
+  streetWarmB.position.set(0, 4.0, -24);
+  scene.add(streetWarmB);
+
+  // Painted Sakura Trees lining the canal & street corners
+  for (const [tx, tz, ts] of [
+    [-8.2, -17.2, 1.05], [8.2, -17.2, 1.0],
+    [-16.5, -20.5, 1.15], [16.5, -20.5, 1.1],
+    [-18, -32.5, 1.12], [18, -32.5, 1.08],
+    [-8.2, 18.8, 0.95], [8.2, 18.8, 0.98],
+    [-22, 6, 1.1], [22, -4, 1.05]
+  ]) {
+    buildSakura(scene, tx, tz, ts);
+  }
+
+  // Landmark 5-Tier Yasaka Pagoda & Sculpted Kyoto Mountain Horizon
+  buildPagoda(scene, 0, -47);
+  buildMountainRidge(scene, 115, 16, 10, 80, 0x4b6962, 0x64827c, 0.4);
+  buildMountainRidge(scene, 165, 28, 17, 96, 0x5d787a, 0x7e96a0, 2.2);
+  buildMountainRidge(scene, 225, 42, 24, 112, 0x708596, 0x99abc0, 4.1);
+}
