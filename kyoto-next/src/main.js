@@ -4,6 +4,18 @@ import { Player } from './player.js';
 import { buildGion } from '../worlds/gion/district.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+const loadingEl = document.getElementById('loading');
+function showError(msg) {
+  if (!loadingEl) return;
+  loadingEl.classList.remove('done');
+  loadingEl.style.background = '#7a1f2be6';
+  loadingEl.style.maxWidth = '90vw';
+  loadingEl.style.whiteSpace = 'normal';
+  loadingEl.textContent = 'Error: ' + msg;
+}
+window.addEventListener('error', (e) => showError(e.message || 'Script error'));
+window.addEventListener('unhandledrejection', (e) => showError(e.reason?.message || String(e.reason)));
+
 const host = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -18,31 +30,37 @@ host.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 650);
 
-// --- PROCEDURAL IBL ENVIRONMENT MAP (PMREM) ---
-const pmrem = new THREE.PMREMGenerator(renderer);
+// --- SAFE PROCEDURAL IBL ENVIRONMENT MAP (PMREM) ---
+let pmrem = null;
+try { pmrem = new THREE.PMREMGenerator(renderer); } catch (e) { pmrem = null; }
 let currentEnvTex = null;
 
 function buildSkyEnv(topHex, midHex, lowHex) {
-  const envScene = new THREE.Scene();
-  const geo = new THREE.SphereGeometry(50, 24, 16);
-  const pos = geo.attributes.position;
-  const cols = [];
-  const cTop = new THREE.Color(topHex);
-  const cMid = new THREE.Color(midHex);
-  const cLow = new THREE.Color(lowHex);
+  if (!pmrem) return null;
+  try {
+    const envScene = new THREE.Scene();
+    const geo = new THREE.SphereGeometry(50, 24, 16);
+    const pos = geo.attributes.position;
+    const cols = [];
+    const cTop = new THREE.Color(topHex);
+    const cMid = new THREE.Color(midHex);
+    const cLow = new THREE.Color(lowHex);
 
-  for (let i = 0; i < pos.count; i++) {
-    const t = THREE.MathUtils.clamp((pos.getY(i) / 50 + 0.2) / 1.2, 0, 1);
-    const c = t < 0.45
-      ? cLow.clone().lerp(cMid, t / 0.45)
-      : cMid.clone().lerp(cTop, (t - 0.45) / 0.55);
-    cols.push(c.r, c.g, c.b);
+    for (let i = 0; i < pos.count; i++) {
+      const t = THREE.MathUtils.clamp((pos.getY(i) / 50 + 0.2) / 1.2, 0, 1);
+      const c = t < 0.45
+        ? cLow.clone().lerp(cMid, t / 0.45)
+        : cMid.clone().lerp(cTop, (t - 0.45) / 0.55);
+      cols.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    envScene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    const rt = pmrem.fromScene(envScene, 0.04);
+    geo.dispose();
+    return rt.texture;
+  } catch (e) {
+    return null;
   }
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  envScene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-  const rt = pmrem.fromScene(envScene, 0.04);
-  geo.dispose();
-  return rt.texture;
 }
 
 // --- GRADIENT ANIME SKY DOME & SUN/MOON DISC ---
@@ -137,9 +155,12 @@ function applyTimePreset(idx) {
   scene.background = new THREE.Color(p.fog);
   scene.fog = new THREE.FogExp2(p.fog, p.fogDensity);
 
-  if (currentEnvTex) currentEnvTex.dispose();
-  currentEnvTex = buildSkyEnv(p.skyTop, p.skyMid, p.skyLow);
-  scene.environment = currentEnvTex;
+  const envTex = buildSkyEnv(p.skyTop, p.skyMid, p.skyLow);
+  if (envTex) {
+    if (currentEnvTex) currentEnvTex.dispose();
+    currentEnvTex = envTex;
+    scene.environment = currentEnvTex;
+  }
 
   hemi.color.setHex(p.hemiSky);
   hemi.groundColor.setHex(p.hemiGround);
@@ -173,7 +194,12 @@ window.addEventListener('keydown', (e) => {
 });
 
 // --- WORLD, PLAYER & CONTROLS ---
-buildGion(scene);
+try {
+  buildGion(scene);
+} catch (err) {
+  showError('buildGion: ' + err.message);
+}
+
 const player = new Player(scene);
 const controls = new Controls(camera, renderer.domElement);
 
@@ -222,7 +248,6 @@ function frame(now) {
   const input = controls.update(dt);
   player.update(input, dt);
 
-  // Keep directional shadow frustum centered on the player
   const so = TIME_PRESETS[timeIdx].sunOffset;
   sun.position.set(player.root.position.x + so[0], so[1], player.root.position.z + so[2]);
   sun.target.position.copy(player.root.position);
@@ -250,4 +275,4 @@ addEventListener('resize', () => {
   renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 1.8 : 1.5));
 });
 
-setTimeout(() => document.getElementById('loading').classList.add('done'), 1200);
+setTimeout(() => loadingEl?.classList.add('done'), 900);
