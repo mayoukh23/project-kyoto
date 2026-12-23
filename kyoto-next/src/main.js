@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Controls } from './controls.js';
 import { Player } from './player.js';
 import { buildGion } from '../worlds/gion/district.js';
+import { buildLandmarks } from '../worlds/landmarks.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -305,6 +306,7 @@ window.addEventListener('keydown', (e) => {
 // --- WORLD, PLAYER & CONTROLS ---
 try {
   buildGion(scene);
+  buildLandmarks(scene);
 } catch (err) {
   showError('buildGion: ' + err.message);
 }
