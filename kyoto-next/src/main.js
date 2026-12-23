@@ -3,6 +3,10 @@ import { Controls } from './controls.js';
 import { Player } from './player.js';
 import { buildGion } from '../worlds/gion/district.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const loadingEl = document.getElementById('loading');
 function showError(msg) {
@@ -29,6 +33,19 @@ host.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 650);
+
+// --- HALF-RESOLUTION MOBILE-OPTIMIZED BLOOM COMPOSER ---
+let bloomEnabled = true;
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(Math.max(1, Math.floor(innerWidth / 2)), Math.max(1, Math.floor(innerHeight / 2))),
+  0.30,
+  0.55,
+  0.84
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
 
 // --- SAFE PROCEDURAL IBL ENVIRONMENT MAP (PMREM) ---
 let pmrem = null;
@@ -101,6 +118,90 @@ const fill = new THREE.DirectionalLight('#86abff', 0.52);
 fill.position.set(28, 18, -26);
 scene.add(fill);
 
+// --- PROCEDURAL SPRITE TEXTURES FOR SAKURA PETALS & FIREFLIES ---
+function makeSpriteTex(draw, size = 64) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const petalTex = makeSpriteTex((ctx, s) => {
+  ctx.clearRect(0, 0, s, s);
+  ctx.translate(s / 2, s / 2);
+  ctx.rotate(-0.35);
+  const g = ctx.createRadialGradient(-4, -6, 2, 0, 0, s * 0.42);
+  g.addColorStop(0, '#fff5f9');
+  g.addColorStop(0.55, '#ffb7d0');
+  g.addColorStop(1, '#e87ca4');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0, s * 0.36);
+  ctx.bezierCurveTo(-s * 0.34, s * 0.14, -s * 0.32, -s * 0.28, -s * 0.06, -s * 0.36);
+  ctx.lineTo(0, -s * 0.22);
+  ctx.lineTo(s * 0.06, -s * 0.36);
+  ctx.bezierCurveTo(s * 0.32, -s * 0.28, s * 0.34, s * 0.14, 0, s * 0.36);
+  ctx.closePath();
+  ctx.fill();
+}, 64);
+
+const fireflyTex = makeSpriteTex((ctx, s) => {
+  const g = ctx.createRadialGradient(s / 2, s / 2, 1, s / 2, s / 2, s / 2);
+  g.addColorStop(0, 'rgba(255,248,215,1)');
+  g.addColorStop(0.35, 'rgba(255,205,120,0.75)');
+  g.addColorStop(0.7, 'rgba(255,155,70,0.18)');
+  g.addColorStop(1, 'rgba(255,120,50,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+}, 64);
+
+// Falling Sakura Petals (follow player)
+const petalCount = 320;
+const petalPositions = new Float32Array(petalCount * 3);
+for (let i = 0; i < petalCount; i++) {
+  petalPositions[i * 3] = -26 + Math.random() * 52;
+  petalPositions[i * 3 + 1] = 0.4 + Math.random() * 12;
+  petalPositions[i * 3 + 2] = -26 + Math.random() * 52;
+}
+const petalGeo = new THREE.BufferGeometry();
+petalGeo.setAttribute('position', new THREE.BufferAttribute(petalPositions, 3));
+const petalPoints = new THREE.Points(
+  petalGeo,
+  new THREE.PointsMaterial({
+    map: petalTex,
+    color: 0xffd2e2,
+    size: 0.34,
+    transparent: true,
+    opacity: 0.92,
+    alphaTest: 0.04,
+    depthWrite: false
+  })
+);
+scene.add(petalPoints);
+
+// Golden Fireflies / Dust Motes (brighter at Golden Hour & Night)
+const fireflyCount = 90;
+const fireflyPositions = new Float32Array(fireflyCount * 3);
+for (let i = 0; i < fireflyCount; i++) {
+  fireflyPositions[i * 3] = -24 + Math.random() * 48;
+  fireflyPositions[i * 3 + 1] = 0.6 + Math.random() * 4.5;
+  fireflyPositions[i * 3 + 2] = -24 + Math.random() * 48;
+}
+const fireflyGeo = new THREE.BufferGeometry();
+fireflyGeo.setAttribute('position', new THREE.BufferAttribute(fireflyPositions, 3));
+const fireflyMat = new THREE.PointsMaterial({
+  map: fireflyTex,
+  color: 0xffdf96,
+  size: 0.44,
+  transparent: true,
+  opacity: 0.85,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false
+});
+scene.add(new THREE.Points(fireflyGeo, fireflyMat));
+
 // --- ATMOSPHERIC TIME-OF-DAY PRESETS ---
 const TIME_PRESETS = [
   {
@@ -110,7 +211,8 @@ const TIME_PRESETS = [
     hemiSky: 0xffdbc7, hemiGround: 0x3b3d46, hemiInt: 0.85,
     sunColor: 0xffab61, sunInt: 2.95, sunOffset: [-32, 30, 24],
     fillColor: 0x86abff, fillInt: 0.52,
-    exposure: 1.08, sunDiscColor: 0xfff0c4, sunPos: [-180, 62, -230]
+    exposure: 1.08, bloomStrength: 0.30, fireflyOpacity: 0.72,
+    sunDiscColor: 0xfff0c4, sunPos: [-180, 62, -230]
   },
   {
     name: 'Sakura Noon', icon: '☀️',
@@ -119,7 +221,8 @@ const TIME_PRESETS = [
     hemiSky: 0xfff6fc, hemiGround: 0x627c68, hemiInt: 1.25,
     sunColor: 0xffeacc, sunInt: 2.5, sunOffset: [-26, 52, 20],
     fillColor: 0xbce0ff, fillInt: 0.58,
-    exposure: 1.04, sunDiscColor: 0xfff9ea, sunPos: [-120, 145, -230]
+    exposure: 1.04, bloomStrength: 0.16, fireflyOpacity: 0.25,
+    sunDiscColor: 0xfff9ea, sunPos: [-120, 145, -230]
   },
   {
     name: 'Lantern Night', icon: '🏮',
@@ -128,7 +231,8 @@ const TIME_PRESETS = [
     hemiSky: 0x455ea6, hemiGround: 0x121522, hemiInt: 0.42,
     sunColor: 0x7aa2eb, sunInt: 0.65, sunOffset: [30, 44, -24],
     fillColor: 0xff9848, fillInt: 0.30,
-    exposure: 1.15, sunDiscColor: 0xeaf2ff, sunPos: [130, 120, -230]
+    exposure: 1.15, bloomStrength: 0.46, fireflyOpacity: 0.95,
+    sunDiscColor: 0xeaf2ff, sunPos: [130, 120, -230]
   }
 ];
 
@@ -170,6 +274,8 @@ function applyTimePreset(idx) {
   fill.color.setHex(p.fillColor);
   fill.intensity = p.fillInt;
   renderer.toneMappingExposure = p.exposure;
+  bloomPass.strength = p.bloomStrength;
+  fireflyMat.opacity = p.fireflyOpacity;
 
   sunDiscMat.color.setHex(p.sunDiscColor);
   sunDisc.position.set(...p.sunPos);
@@ -187,9 +293,12 @@ if (timeBtn) {
   });
 }
 window.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 't') {
+  const k = e.key.toLowerCase();
+  if (k === 't') {
     timeIdx = (timeIdx + 1) % TIME_PRESETS.length;
     applyTimePreset(timeIdx);
+  } else if (k === 'b') {
+    bloomEnabled = !bloomEnabled;
   }
 });
 
@@ -223,10 +332,13 @@ const qualityBtn = document.getElementById('quality');
 let high = false;
 qualityBtn.addEventListener('click', () => {
   high = !high;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 1.8 : 1.15));
+  bloomEnabled = true;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 1.8 : 1.25));
   sun.shadow.mapSize.set(high ? 2048 : 1024, high ? 2048 : 1024);
   sun.shadow.map?.dispose();
   sun.shadow.needsUpdate = true;
+  composer.setSize(innerWidth, innerHeight);
+  bloomPass.setSize(Math.max(1, Math.floor(innerWidth / 2)), Math.max(1, Math.floor(innerHeight / 2)));
   qualityBtn.textContent = high ? 'HD+' : 'HD';
 });
 
@@ -241,17 +353,52 @@ document.getElementById('landscape').addEventListener('click', async () => {
 
 // --- MAIN LOOP ---
 let last = performance.now();
+let elapsed = 0;
+
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.04);
   last = now;
+  elapsed += dt;
 
   const input = controls.update(dt);
   player.update(input, dt);
 
+  const px = player.root.position.x;
+  const pz = player.root.position.z;
+
+  // Keep directional shadow frustum centered on the player
   const so = TIME_PRESETS[timeIdx].sunOffset;
-  sun.position.set(player.root.position.x + so[0], so[1], player.root.position.z + so[2]);
+  sun.position.set(px + so[0], so[1], pz + so[2]);
   sun.target.position.copy(player.root.position);
 
+  // Animate falling sakura petals around the player
+  const pArr = petalGeo.attributes.position.array;
+  for (let i = 0; i < petalCount; i++) {
+    const j = i * 3;
+    pArr[j + 1] -= dt * (0.52 + (i % 7) * 0.08);
+    pArr[j] += Math.sin(elapsed * 0.9 + i) * dt * 0.22;
+    if (pArr[j + 1] < 0.1) {
+      pArr[j] = px - 24 + Math.random() * 48;
+      pArr[j + 1] = 8.5 + Math.random() * 4.5;
+      pArr[j + 2] = pz - 24 + Math.random() * 48;
+    }
+  }
+  petalGeo.attributes.position.needsUpdate = true;
+
+  // Animate gently bobbing golden fireflies
+  const fArr = fireflyGeo.attributes.position.array;
+  for (let i = 0; i < fireflyCount; i++) {
+    const j = i * 3;
+    fArr[j + 1] += Math.sin(elapsed * 1.5 + i) * dt * 0.22;
+    fArr[j] += Math.cos(elapsed * 0.8 + i * 0.6) * dt * 0.14;
+    if (Math.hypot(fArr[j] - px, fArr[j + 2] - pz) > 30) {
+      fArr[j] = px - 22 + Math.random() * 44;
+      fArr[j + 2] = pz - 22 + Math.random() * 44;
+    }
+  }
+  fireflyGeo.attributes.position.needsUpdate = true;
+
+  // Third-person camera follow
   const target = player.root.position.clone().add(new THREE.Vector3(0, 1.35, 0));
   const dist = 7.6;
   const cp = Math.cos(input.pitch);
@@ -263,7 +410,9 @@ function frame(now) {
   camera.position.lerp(target.clone().add(offset), 1 - Math.pow(0.001, dt));
   camera.lookAt(target);
 
-  renderer.render(scene, camera);
+  if (bloomEnabled) composer.render();
+  else renderer.render(scene, camera);
+
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -273,6 +422,8 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 1.8 : 1.5));
+  composer.setSize(innerWidth, innerHeight);
+  bloomPass.setSize(Math.max(1, Math.floor(innerWidth / 2)), Math.max(1, Math.floor(innerHeight / 2)));
 });
 
 setTimeout(() => loadingEl?.classList.add('done'), 900);
