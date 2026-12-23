@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#172b36" />
+  <title>Project Kyoto Next — Gion District</title>
+  <link rel="stylesheet" href="./src/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="game"></div>
+  <div id="hud">
+    <div class="brand"><span class="sakura">✿</span><span>PROJECT KYOTO <small>NEXT · GION DISTRICT</small></span></div>
+    <div class="hud-right"><div class="pill" id="district-label">祇園 · GION</div><button id="quality" class="icon-btn" aria-label="Graphics quality">HD</button></div>
+    <div id="hint">Explore Gion · WASD / arrow keys · drag to look</div>
+    <div id="loading">Preparing the streets of Kyoto…</div>
+  </div>
+  <div id="mobile-controls">
+    <div id="move-stick" class="stick"><div class="stick-knob"></div><span>MOVE</span></div>
+    <div id="look-stick" class="stick"><div class="stick-knob"></div><span>LOOK</span></div>
+  </div>
+  <div id="rotate-note">For the best view, rotate your phone to landscape.</div>
+  <button id="landscape" class="landscape-btn">⛶ Landscape</button>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
