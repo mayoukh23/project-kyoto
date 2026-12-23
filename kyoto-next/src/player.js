@@ -7,7 +7,7 @@ export class Player {
     scene.add(this.root);
 
     this.walkTime = 0;
-    this.speed = 4.6;
+    this.speed = 5.8;
     this.isExternalModel = false;
     this.mixer = null;
     this.walkAction = null;
@@ -134,14 +134,21 @@ export class Player {
   }
 
   collides(x, z) {
-    // Keep inside Gion district bounds
-    if (x < -24 || x > 24 || z < -41 || z > 25) return true;
+    // Expanded Kyoto monument world bounds
+    if (x < -82 || x > 82 || z < -62 || z > 80) return true;
 
-    // Machiya building rows (west & east)
-    if (Math.abs(x) > 7.6 && (z > -17.5 || z < -32.0)) return true;
+    // Gion Machiya building rows (leave West Torii avenue open around z=6 and North monument avenue open at z=-34)
+    if (Math.abs(x) > 7.8 && Math.abs(x) < 15.2) {
+      const inSouthRow = z > -17.5 && z < 26.5 && !(x < 0 && z > 2.8 && z < 9.2);
+      if (inSouthRow) return true;
+    }
 
-    // Canal water banks (allow crossing only over the bridge at |x| < 2.8)
-    if (z < -18.3 && z > -31.7 && Math.abs(x) > 2.75) return true;
+    // Canal water banks (allow crossing over the bridge at |x| < 2.8)
+    if (z < -18.3 && z > -31.7 && Math.abs(x) > 2.75 && Math.abs(x) < 35) return true;
+
+    // Kinkaku-ji Mirror Pond & Nijo Castle Keep solids
+    if (x < -40 && x > -72 && z < -20 && z > -48) return true;
+    if (x > 46 && x < 70 && z < -22 && z > -46) return true;
 
     return false;
   }
