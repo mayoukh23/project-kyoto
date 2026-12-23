@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>Project Kyoto — Explorer Prototype</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none}
+.pill{background:#101820c9;border:1px solid #ffffff2b;border-radius:14px;padding:9px 13px;backdrop-filter:blur(8px);font-size:13px}
+#top{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+#objective{max-width:65%}#hint{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);white-space:nowrap}
+#controls{position:fixed;inset:0;pointer-events:none}
+#stickArea{position:absolute;left:18px;bottom:max(24px,env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:#ffffff12;border:1px solid #ffffff40;pointer-events:auto;touch-action:none}
+#stick{position:absolute;width:54px;height:54px;border-radius:50%;left:39px;top:39px;background:#ffffff70;border:2px solid #fff8;box-shadow:0 4px 18px #0008}
+#visit{position:absolute;right:22px;bottom:max(35px,env(safe-area-inset-bottom));width:76px;height:76px;border-radius:50%;border:1px solid #fff9;background:#b77942dd;color:white;font-weight:800;pointer-events:auto;touch-action:manipulation}
+#lookArea{position:absolute;right:18px;bottom:max(128px,calc(env(safe-area-inset-bottom) + 118px));width:124px;height:124px;border-radius:50%;background:#ffffff16;border:1px solid #ffffff65;pointer-events:auto;touch-action:none;display:grid;place-items:center}
+#lookKnob{width:48px;height:48px;border-radius:50%;background:#d6e2e8b8;border:2px solid #fff;box-shadow:0 4px 18px #0008;pointer-events:none}
+#lookLabel{position:absolute;top:-23px;left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:.08em;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap}
+#start{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:linear-gradient(#07131ddd,#07131dbb),radial-gradient(ellipse at 50% 70%,#b77b4b 0,#182c35 60%);padding:24px;text-align:center}
+.panel{max-width:520px;background:#101820d9;border:1px solid #ffffff30;border-radius:22px;padding:26px;box-shadow:0 18px 60px #0008}
+h1{font-size:clamp(30px,7vw,52px);margin:0 0 8px;letter-spacing:.02em}p{color:#d8e0e4;line-height:1.5}
+button{font:inherit}#play{margin-top:12px;border:0;border-radius:14px;padding:14px 25px;background:#c58a50;color:#fff;font-weight:800;font-size:16px}
+#notice{font-size:12px;color:#bfcbd0;margin-top:12px}
+#toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:4;display:none}
+@media(orientation:portrait){#portraitTip{display:block}}#portraitTip{display:none;position:fixed;z-index:3;top:50%;left:50%;transform:translate(-50%,-50%);background:#101820e8;border:1px solid #fff5;border-radius:16px;padding:13px 17px;text-align:center;pointer-events:none;font-size:13px}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="top"><div class="pill" id="objective">📍 Kyoto Explorer · Find the pagoda</div><div class="pill" id="discoveries">Discoveries 0 / 3</div></div>
+ <div class="pill" id="hint">Drag to look · Use the left stick to walk</div>
+</div>
+<div id="controls"><div id="stickArea"><div id="stick"></div></div><div id="lookArea"><span id="lookLabel">LOOK AROUND</span><div id="lookKnob"></div></div><button id="visit">VISIT</button></div>
+<div id="portraitTip">↻ Rotate your phone for the best experience</div>
+<div id="toast" class="pill"></div>
+<div id="start"><div class="panel"><h1>PROJECT KYOTO</h1><p>Explore a Kyoto-inspired 3D neighbourhood as a third-person tourist. Walk through traditional streets, find landmarks and look around freely.</p><p><b>Mobile:</b> left joystick to move, drag anywhere else to rotate the camera.<br><b>PC:</b> WASD / arrow keys to move, drag or use mouse to look.</p><button id="play">START EXPLORING</button><div id="notice">Third-person walking prototype · Landscape mode gives the best view. Flying mode is planned for a later update.</div></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const mount=document.getElementById('game');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bb8c2);scene.fog=new THREE.Fog(0x9bb8c2,45,145);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,250);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdceeff,0x594637,2.0));
+const sun=new THREE.DirectionalLight(0xffe0b5,2.5);sun.position.set(-28,45,22);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-65;sun.shadow.camera.right=65;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;scene.add(sun);
+const mat=(color,rough=.85)=>new THREE.MeshStandardMaterial({color,roughness:rough});
+const groundMat=mat(0x9b9380),roadMat=mat(0x4b4b48),wood=mat(0x56372b),woodLight=mat(0x81553c),plaster=mat(0xd8c8a9),roof=mat(0x303b40),tile=mat(0x46535a),dark=mat(0x241d1a),green=mat(0x315b3e),leaf=mat(0x547b4b),stone=mat(0x77766d);
+function box(w,h,d,m,x,y,z,cast=true){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=cast;o.receiveShadow=true;scene.add(o);return o}
+function cylinder(rt,rb,h,m,x,y,z,seg=8){let o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m);o.position.set(x,y,z);o.castShadow=true;scene.add(o);return o}
+function roofPiece(w,d,x,y,z,angle=0){let o=box(w,.22,d,roof,x,y,z);o.rotation.z=angle;return o}
+box(150,.5,150,groundMat,0,-.35,0,false);
+box(13,.12,150,roadMat,0,-.05,0,false);box(150,.1,10,roadMat,0,-.02,0,false);
+// stone path edges and paving
+for(let z=-68;z<70;z+=3){box(.18,.12,2.7,stone,-6.8,.02,z,false);box(.18,.12,2.7,stone,6.8,.02,z,false)}
+// building group: machiya townhouses with layered tiled roofs, timber facade, windows and noren
+function machiya(x,z,rot=0,scale=1){
+ const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=rot;g.scale.setScalar(scale);scene.add(g);
+ const b=(w,h,d,m,px,py,pz)=>{let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(px,py,pz);o.castShadow=true;o.receiveShadow=true;g.add(o);return o};
+ b(7,5.2,6,plaster,0,2.6,0);b(7.25,.22,6.2,wood,-0,.18,0);
+ // broad sloping roof silhouette and stacked eaves
+ b(8.1,.28,7.1,roof,0,5.25,0);
+ let r1=b(8.5,.22,7.5,tile,0,5.43,0);r1.rotation.z=.055;
+ b(7.9,.18,7.0,roof,0,5.58,0);
+ // front timber grid and dark shopfront
+ b(7.1,2.45,.18,wood,0,1.55,3.08);
+ for(let xx=-2.9;xx<=2.91;xx+=.72)b(.12,2.55,.22,woodLight,xx,1.55,3.2);
+ for(let yy=.55;yy<2.8;yy+=.72)b(7.1,.12,.22,woodLight,0,yy,3.2);
+ b(2.3,2.2,.12,dark,0,1.35,3.34);
+ // paper window panels
+ for(let xx of [-2.25,2.25]){b(1.05,1.45,.1,plaster,xx,2.05,3.35);b(.1,1.5,.12,wood,xx,2.05,3.43);b(1.08,.1,.12,wood,xx,2.05,3.43)}
+ // noren curtain
+ b(2.0,.85,.12,mat(0x304f61),0,3.1,3.39);
+ // side corner supports
+ for(let xx of [-3.25,3.25])b(.16,5.0,.18,wood,xx,2.6,3.12);
+ // roof ridge
+ b(8.2,.28,.35,dark,0,5.7,0);
+ return g;
+}
+for(let z=-58;z<=58;z+=13){machiya(-12,z,Math.PI/2,.92);machiya(12,z,-Math.PI/2,.92)}
+for(let x=-58;x<=58;x+=14){if(Math.abs(x)>18){machiya(x,-12,0,.9);machiya(x,12,Math.PI,.9)}}
+// pagoda landmark at north end
+function pagoda(x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ cylinder(2.6,3,.7,stone,x,.35,z,8);
+ for(let i=0;i<4;i++){let y=1+i*2.1,w=5.8-i*.85;box(w,1.55,w,wood,x,y,z);box(w+.9,.18,w+.9,roof,x,y+.82,z);let cap=box(w+1.5,.16,w+1.5,tile,x,y+.96,z);cap.rotation.x=.04;box(.25,.8,.25,dark,x,y+1.35,z)}
+ cylinder(.12,.18,5,dark,x,10.2,z,8);cylinder(.03,.12,1.2,mat(0xb78c48),x,13,z,8);
+ for(let i=0;i<4;i++)box(.18,1.5,.18,wood,x-1.9+i*1.25,1.4,z+2.9);
+ return g;
+}
+pagoda(0,-55);
+// torii gate and river bridge
+function torii(x,z){box(.55,5,.55,mat(0x8e3428),x,2.5,z);box(.55,5,.55,mat(0x8e3428),x+5,2.5,z);box(7.5,.55,.8,mat(0xa43e2e),x+2.5,5,z);box(6.3,.32,.65,mat(0x6e2923),x+2.5,5.42,z);box(1.1,.4,1.1,dark,x+2.5,5.75,z)}
+torii(-27,34);
+box(20,.3,5,mat(0x887b68),0,.25,26);for(let x=-9;x<=9;x+=2)box(.18,.9,.18,wood,x,.75,26);
+ // river strip
+box(150,.08,7,mat(0x568b9b,.35),0,-.1,42,false);
+for(let x=-65;x<70;x+=5){box(.12,.5,.12,wood,x,.3,38);box(.12,.5,.12,wood,x,.3,46)}
+// trees with layered foliage
+function tree(x,z,s=1){cylinder(.22*s,.34*s,2.2*s,wood,x,1.1*s,z,7);for(let i=0;i<3;i++){let o=new THREE.Mesh(new THREE.SphereGeometry((1.15-i*.15)*s,10,8),i%2?green:leaf);o.position.set(x,(2.3+i*.65)*s,z);o.castShadow=true;scene.add(o)}}
+for(let z=-62;z<65;z+=9){tree(-21,z,.9);tree(21,z,1.0)}for(let x=-60;x<62;x+=8){tree(x,48,.8)}
+// lanterns
+for(let z=-42;z<45;z+=12){for(let x of [-7.8,7.8]){cylinder(.06,.06,2,wood,x,1,z,6);box(.65,.55,.65,mat(0xc58b4d),x,2.05,z);box(.8,.12,.8,dark,x,2.38,z)}}
+// More recognisable third-person tourist character with articulated limbs.
+const player=new THREE.Group();scene.add(player);
+const skin=mat(0xd5a27f), jacket=mat(0x31536b), trousers=mat(0x26313a), shoes=mat(0x24201d), bagMat=mat(0x8a633c), hair=mat(0x24201e);
+function capsulePart(radius,length,material){const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(radius,length,4,8),material);mesh.castShadow=true;mesh.receiveShadow=true;return mesh;}
+const torso=capsulePart(.34,.72,jacket);torso.position.y=1.18;player.add(torso);
+const neck=new THREE.Mesh(new THREE.CylinderGeometry(.12,.14,.18,10),skin);neck.position.y=1.72;player.add(neck);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.29,16,12),skin);head.position.y=1.98;head.castShadow=true;player.add(head);
+const hairCap=new THREE.Mesh(new THREE.SphereGeometry(.295,16,8,0,Math.PI*2,0,Math.PI*.55),hair);hairCap.position.y=2.06;player.add(hairCap);
+const face=new THREE.Mesh(new THREE.BoxGeometry(.18,.07,.025),mat(0x382a25));face.position.set(0,1.99,.275);player.add(face);
+const backpack=new THREE.Mesh(new THREE.BoxGeometry(.48,.58,.27),bagMat);backpack.position.set(0,1.23,-.39);backpack.castShadow=true;player.add(backpack);
+const leftArm=new THREE.Group(),rightArm=new THREE.Group();leftArm.position.set(-.43,1.48,0);rightArm.position.set(.43,1.48,0);player.add(leftArm,rightArm);
+for(const arm of [leftArm,rightArm]){const sleeve=capsulePart(.13,.48,jacket);sleeve.position.y=-.27;arm.add(sleeve);const hand=new THREE.Mesh(new THREE.SphereGeometry(.115,10,8),skin);hand.position.y=-.58;arm.add(hand);}
+const leftLeg=new THREE.Group(),rightLeg=new THREE.Group();leftLeg.position.set(-.19,.77,0);rightLeg.position.set(.19,.77,0);player.add(leftLeg,rightLeg);
+for(const leg of [leftLeg,rightLeg]){const thigh=capsulePart(.16,.48,trousers);thigh.position.y=-.28;leg.add(thigh);const foot=new THREE.Mesh(new THREE.BoxGeometry(.25,.14,.4),shoes);foot.position.set(0,-.59,.09);foot.castShadow=true;leg.add(foot);}
+player.position.set(0,0,8);
+let walkPhase=0;
+let yaw=0,pitch=-.18,moveX=0,moveY=0,keys={},visited=new Set();
+const targets=[{name:'Yasaka Pagoda viewpoint',pos:new THREE.Vector3(0, -49,0)},{name:'Kamogawa River bridge',pos:new THREE.Vector3(0,26,0)},{name:'Torii path',pos:new THREE.Vector3(-24,34,0)}];
+function toast(t){let el=document.getElementById('toast');el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',2200)}
+function visit(){let near=targets.find((t,i)=>!visited.has(i)&&player.position.distanceTo(t.pos)<13);if(near){let i=targets.indexOf(near);visited.add(i);document.getElementById('discoveries').textContent=`Discoveries ${visited.size} / 3`;document.getElementById('objective').textContent='📍 '+(targets.find((t,i)=>!visited.has(i))?.name||'Kyoto explored!');toast('Discovered: '+near.name+' ✨')}else toast('Explore the streets to find a landmark.')}
+document.getElementById('visit').addEventListener('click',visit);
+const stickArea=document.getElementById('stickArea'),stick=document.getElementById('stick');let stickId=null;
+stickArea.addEventListener('pointerdown',e=>{e.preventDefault();stickId=e.pointerId;stickArea.setPointerCapture(stickId);updateStick(e)});
+stickArea.addEventListener('pointermove',e=>{if(e.pointerId===stickId)updateStick(e)});
+function updateStick(e){let r=stickArea.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),max=42;if(len>max){dx=dx/len*max;dy=dy/len*max}stick.style.transform=`translate(${dx}px,${dy}px)`;moveX=dx/max;moveY=dy/max}
+function resetStick(){stickId=null;stick.style.transform='';moveX=moveY=0}
+stickArea.addEventListener('pointerup',resetStick);stickArea.addEventListener('pointercancel',resetStick);
+let lookId=null,lastX=0,lastY=0;
+function rotateCamera(dx,dy){yaw-=dx*.009;pitch=Math.max(-.78,Math.min(.48,pitch-dy*.007))}
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(lookId)});
+renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerId!==lookId)return;let dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;rotateCamera(dx,dy)});
+function endLook(e){if(e.pointerId===lookId)lookId=null}renderer.domElement.addEventListener('pointerup',endLook);renderer.domElement.addEventListener('pointercancel',endLook);
+
+// Dedicated right-side look joystick: drag the knob in any direction to rotate the camera.
+const lookArea=document.getElementById('lookArea'),lookKnob=document.getElementById('lookKnob');
+let lookStickId=null,lookLastX=0,lookLastY=0;
+lookArea.addEventListener('pointerdown',e=>{e.preventDefault();lookStickId=e.pointerId;lookArea.setPointerCapture(lookStickId);lookLastX=e.clientX;lookLastY=e.clientY});
+lookArea.addEventListener('pointermove',e=>{if(e.pointerId!==lookStickId)return;e.preventDefault();let dx=e.clientX-lookLastX,dy=e.clientY-lookLastY;lookLastX=e.clientX;lookLastY=e.clientY;rotateCamera(dx,dy);let r=lookArea.getBoundingClientRect(),ox=e.clientX-(r.left+r.width/2),oy=e.clientY-(r.top+r.height/2),len=Math.hypot(ox,oy),max=34;if(len>max){ox=ox/len*max;oy=oy/len*max}lookKnob.style.transform=`translate(${ox}px,${oy}px)`});
+function resetLookStick(){lookStickId=null;lookKnob.style.transform=''}
+lookArea.addEventListener('pointerup',resetLookStick);lookArea.addEventListener('pointercancel',resetLookStick);
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e')visit()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);let ix=moveX,iy=moveY;if(keys.a||keys.arrowleft)ix-=1;if(keys.d||keys.arrowright)ix+=1;if(keys.w||keys.arrowup)iy-=1;if(keys.s||keys.arrowdown)iy+=1;let l=Math.hypot(ix,iy);if(l>1){ix/=l;iy/=l}let forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));let velocity=forward.multiplyScalar(-iy).add(right.multiplyScalar(ix));let moving=velocity.lengthSq()>0;if(moving){velocity.normalize();player.position.addScaledVector(velocity,dt*7);player.rotation.y=Math.atan2(velocity.x,velocity.z);walkPhase+=dt*10;}else{walkPhase*=Math.max(0,1-dt*7)}
+const swing=moving?Math.sin(walkPhase)*.48:0;leftLeg.rotation.x=swing;rightLeg.rotation.x=-swing;leftArm.rotation.x=-swing*.72;rightArm.rotation.x=swing*.72;
+player.position.x=THREE.MathUtils.clamp(player.position.x,-68,68);player.position.z=THREE.MathUtils.clamp(player.position.z,-68,68);
+let offset=new THREE.Vector3(Math.sin(yaw)*8.2,3.5+pitch*2.6,Math.cos(yaw)*8.2);let desired=player.position.clone().add(new THREE.Vector3(0,1.2,0)).add(offset);camera.position.lerp(desired,1-Math.pow(.001,dt));camera.lookAt(player.position.x,player.position.y+1.25,player.position.z);renderer.render(scene,camera)}
+animate();
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7))}addEventListener('resize',resize);addEventListener('orientationchange',()=>setTimeout(resize,250));
+document.getElementById('play').addEventListener('click',async()=>{document.getElementById('start').style.display='none';try{if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}catch(e){/* browser/device may not allow orientation locking */}resize();toast('Welcome to Kyoto! Drag to look around.')});
+</script>
+</body></html>
