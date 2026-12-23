@@ -1,0 +1,27 @@
+name: Install Project Kyoto Next
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract project
+        run: |
+          unzip -q project-kyoto-next-gion.zip -d .
+          test -f kyoto-next/index.html
+          rm project-kyoto-next-gion.zip
+
+      - name: Commit project
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- kyoto-next project-kyoto-next-gion.zip
+          git commit -m "Add Project Kyoto Next" || exit 0
+          git push
