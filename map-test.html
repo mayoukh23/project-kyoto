@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Project Kyoto — Free 3D Map Test</title>
+<link href="https://unpkg.com/maplibre-gl@^5.6.0/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+  html,body,#map{height:100%;width:100%;margin:0;overflow:hidden;background:#d8e1e6;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+  #map{position:absolute;inset:0}
+  .panel{position:absolute;z-index:5;top:12px;left:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none}
+  .brand,.controls button,.hint{pointer-events:auto;background:rgba(18,28,38,.88);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:10px 12px;backdrop-filter:blur(8px);box-shadow:0 4px 16px #0003}
+  .brand{font-weight:750;letter-spacing:.2px;margin-right:auto}
+  .controls{display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+  .controls button{font-size:13px;font-weight:650;cursor:pointer}
+  .controls button:active{transform:scale(.97)}
+  .hint{position:absolute;z-index:5;bottom:14px;left:12px;right:12px;font-size:12px;line-height:1.45;text-align:center}
+  .maplibregl-ctrl-group{border-radius:10px!important;overflow:hidden}
+  .maplibregl-popup-content{font:14px system-ui;padding:10px 12px;border-radius:10px}
+  @media(max-width:520px){.brand{font-size:13px;padding:9px 10px}.controls button{font-size:11px;padding:8px 9px}.hint{font-size:11px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+  <div class="brand">⛩ PROJECT KYOTO · MAP TEST</div>
+  <div class="controls">
+    <button id="overview">Kyoto view</button>
+    <button id="kiyomizu">Kiyomizu</button>
+    <button id="yasaka">Yasaka Pagoda</button>
+    <button id="fushimi">Fushimi Inari</button>
+    <button id="kinkakuji">Kinkaku-ji</button>
+    <button id="arashiyama">Arashiyama</button>
+  </div>
+</div>
+<div class="hint">Drag to move · two fingers to zoom/tilt · use the compass to reset north. Buildings are map-data extrusions, not scanned photorealistic models.</div>
+<script src="https://unpkg.com/maplibre-gl@^5.6.0/dist/maplibre-gl.js"></script>
+<script>
+(function(){
+  const places = {
+    overview:{center:[135.7681,35.0116],zoom:13.2,pitch:58,bearing:-18},
+    kiyomizu:{center:[135.7850,34.9949],zoom:16.5,pitch:62,bearing:-25},
+    yasaka:{center:[135.7786,35.0036],zoom:17,pitch:62,bearing:-20},
+    fushimi:{center:[135.7727,34.9671],zoom:15.8,pitch:60,bearing:15},
+    kinkakuji:{center:[135.7292,35.0394],zoom:16,pitch:58,bearing:-20},
+    arashiyama:{center:[135.6761,35.0094],zoom:15.5,pitch:55,bearing:10}
+  };
+  const map = new maplibregl.Map({
+    container:'map',
+    style:'https://tiles.openfreemap.org/styles/bright',
+    center:places.overview.center, zoom:places.overview.zoom,
+    pitch:places.overview.pitch,bearing:places.overview.bearing,
+    maxPitch:80, antialias:true,
+    attributionControl:true
+  });
+  map.addControl(new maplibregl.NavigationControl({visualizePitch:true,showZoom:true,showCompass:true}),'bottom-right');
+  map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
+  map.on('load',()=>{
+    try{
+      map.addSource('kyoto-buildings-3d',{type:'vector',url:'https://tiles.openfreemap.org/planet'});
+      const layers=map.getStyle().layers||[];
+      let beforeId;
+      for(const layer of layers){if(layer.type==='symbol' && layer.layout && layer.layout['text-field']){beforeId=layer.id;break;}}
+      map.addLayer({
+        id:'kyoto-3d-buildings',source:'kyoto-buildings-3d','source-layer':'building',
+        type:'fill-extrusion',
+        minzoom:13,
+        filter:['!=',['get','hide_3d'],true],
+        paint:{
+          'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],['get','height'],8],0,'#d9d2c5',20,'#b9aa96',60,'#8f8376'],
+          'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,0,15,['coalesce',['get','render_height'],['get','height'],8]],
+          'fill-extrusion-base':['coalesce',['get','render_min_height'],['get','min_height'],0],
+          'fill-extrusion-opacity':0.88
+        }
+      },beforeId);
+    }catch(e){console.warn('3D building layer could not be added',e);}
+    const markers=[
+      ['Kiyomizu-dera',[135.7850,34.9949],'Historic temple'],
+      ['Yasaka Pagoda',[135.7786,35.0036],'Five-storey pagoda'],
+      ['Fushimi Inari Taisha',[135.7727,34.9671],'Famous torii gates'],
+      ['Kinkaku-ji',[135.7292,35.0394],'Golden Pavilion'],
+      ['Arashiyama Bamboo Grove',[135.6761,35.0094],'Bamboo forest']
+    ];
+    markers.forEach(([name,coords,desc])=>{
+      new maplibregl.Marker({color:'#b6402b'}).setLngLat(coords)
+        .setPopup(new maplibregl.Popup({offset:24}).setHTML('<strong>'+name+'</strong><br>'+desc))
+        .addTo(map);
+    });
+  });
+  Object.keys(places).forEach(id=>{
+    const el=document.getElementById(id);
+    if(el)el.addEventListener('click',()=>map.flyTo({...places[id],duration:1800}));
+  });
+})();
+</script>
+</body>
+</html>
