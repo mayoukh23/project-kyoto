@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>Project Kyoto — Open World Explorer V3 Fixed</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+<style>
+:root{--glass:rgba(13,24,31,.78);--line:rgba(255,255,255,.19);--gold:#dca56c}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#17252b;color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(12px);box-shadow:0 8px 28px #0003}
+#top{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+#brand{padding:9px 12px;font-size:12px;font-weight:850;letter-spacing:.12em}
+#objective{padding:9px 12px;font-size:12px;max-width:58%;text-align:right}
+#discoveries{color:#f0c58f}
+#hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);padding:8px 12px;font-size:11px;white-space:nowrap;color:#ecf0eb}
+#controls{position:fixed;inset:0;pointer-events:none}
+#stickArea{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;background:radial-gradient(circle,#ffffff24,#07131c35);border:1px solid #ffffff55;box-shadow:inset 0 0 25px #0003;pointer-events:auto;touch-action:none}
+#stick{position:absolute;width:55px;height:55px;left:37px;top:37px;border-radius:50%;background:linear-gradient(145deg,#f7e4ca,#9f795a);border:2px solid #fff9;box-shadow:0 5px 16px #0008}
+#lookArea{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(128px,calc(env(safe-area-inset-bottom) + 118px));width:116px;height:116px;border-radius:50%;background:radial-gradient(circle,#ffffff22,#07131c35);border:1px solid #ffffff55;display:grid;place-items:center;pointer-events:auto;touch-action:none}
+#lookKnob{width:48px;height:48px;border-radius:50%;background:linear-gradient(145deg,#edf2ef,#9aa9a8);border:2px solid #fff;box-shadow:0 5px 16px #0008;pointer-events:none}
+#lookLabel{position:absolute;top:-22px;left:50%;transform:translateX(-50%);font-size:10px;letter-spacing:.12em;text-shadow:0 2px 5px #000;white-space:nowrap}
+#visit{position:absolute;right:24px;bottom:max(28px,env(safe-area-inset-bottom));width:68px;height:68px;border:1px solid #fff9;border-radius:50%;background:linear-gradient(145deg,#dfad75,#985b36);color:white;font-weight:900;font-size:11px;letter-spacing:.08em;box-shadow:0 5px 18px #0006;pointer-events:auto}
+#menuBtn{position:absolute;right:12px;top:60px;pointer-events:auto;padding:8px 11px;border:1px solid var(--line);color:white;background:var(--glass);border-radius:12px}
+#start{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:22px;background:linear-gradient(180deg,#101c23c9,#152b2dbb),radial-gradient(ellipse at 52% 65%,#bd8759 0%,#233f42 57%,#0e1b23 100%)}
+.panel{width:min(540px,100%);padding:25px 24px 22px;border-radius:24px;background:rgba(10,20,27,.86);border:1px solid #fff3;box-shadow:0 25px 80px #0009;text-align:center}
+.eyebrow{font-size:11px;letter-spacing:.24em;color:#e7bb8d;font-weight:800}
+h1{font-size:clamp(31px,8vw,56px);line-height:1.02;letter-spacing:.03em;margin:9px 0 10px}
+.panel p{color:#d5dfdf;line-height:1.5;font-size:14px;margin:8px 0}
+#play{border:0;border-radius:14px;margin-top:14px;padding:14px 26px;background:linear-gradient(135deg,#e9bd88,#b77849);color:#23170e;font-weight:900;letter-spacing:.08em;font-size:14px;box-shadow:0 8px 24px #0005}
+#loading{font-size:11px;color:#c4d0cd;margin-top:11px}
+#toast{position:fixed;z-index:9;top:82px;left:50%;transform:translateX(-50%);padding:10px 14px;font-size:12px;display:none;max-width:90%;text-align:center}
+#portraitTip{display:none;position:fixed;z-index:8;left:50%;top:50%;transform:translate(-50%,-50%);padding:13px 17px;text-align:center;font-size:13px}
+#credits{position:fixed;z-index:7;left:12px;bottom:12px;padding:8px 10px;font-size:10px;color:#d5dfdf;max-width:55%;display:none}
+@media(orientation:portrait){#portraitTip{display:block}}
+@media(max-width:520px){#brand{font-size:10px;padding:8px 9px}#objective{font-size:10px;padding:8px 9px}#hint{font-size:9px;bottom:5px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+  <div id="top"><div id="brand" class="glass">⛩ PROJECT KYOTO · EXPLORER</div><div id="objective" class="glass">Find the pagoda · <span id="discoveries">0 / 3 discoveries</span></div></div>
+  <div id="hint" class="glass">Left stick: walk · Right stick: look around · VISIT: discover</div>
+</div>
+<div id="controls">
+  <div id="stickArea"><div id="stick"></div></div>
+  <div id="lookArea"><span id="lookLabel">LOOK AROUND</span><div id="lookKnob"></div></div>
+  <button id="visit">VISIT</button>
+  <button id="menuBtn">☰</button>
+</div>
+<div id="portraitTip" class="glass">↻ Rotate your phone to landscape for the best view</div>
+<div id="toast" class="glass"></div>
+<div id="credits" class="glass">3D assets: Polyfork free hotlinked models · Three.js</div>
+<div id="start">
+  <div class="panel">
+    <div class="eyebrow">A THIRD-PERSON EXPLORATION GAME</div>
+    <h1>PROJECT<br>KYOTO</h1>
+    <p>Walk through a Kyoto-inspired old-town street as a visiting traveller. Explore temples, lantern-lit lanes, gardens and the riverfront.</p>
+    <p><b>Mobile:</b> left stick to walk, right stick to look.<br><b>PC:</b> WASD / arrows to move, drag to look, E to visit.</p>
+    <button id="play">ENTER KYOTO</button>
+    <div id="loading">Preparing the city and traveller…</div>
+  </div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+
+const mount=document.getElementById('game');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xa7c3d0);
+scene.fog=new THREE.FogExp2(0xa7c3d0,.0065);
+const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,520);
+camera.position.set(0,4.3,9);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.45));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.14;
+renderer.useLegacyLights=false;
+mount.appendChild(renderer.domElement);
+
+// Warm afternoon illumination and gentle fill for a polished game look.
+scene.add(new THREE.HemisphereLight(0xd9edff,0x60503e,1.65));
+const sun=new THREE.DirectionalLight(0xffd9ad,3.1);
+sun.position.set(-35,58,28);
+sun.castShadow=true;
+sun.shadow.mapSize.set(1536,1536);
+sun.shadow.camera.left=-58;sun.shadow.camera.right=58;sun.shadow.camera.top=58;sun.shadow.camera.bottom=-58;
+sun.shadow.bias=-.00018;sun.shadow.normalBias=.025;
+scene.add(sun);
+const fill=new THREE.DirectionalLight(0xa6c8da,.65);fill.position.set(28,18,-30);scene.add(fill);
+const mat=(color,rough=.86,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+const M={
+  grass:mat(0x71896a),road:mat(0x555958),stone:mat(0x999285),curb:mat(0xaaa18e),
+  wood:mat(0x51372b),red:mat(0x9d3b2d),gold:mat(0xc79550,.42,.35),
+  dark:mat(0x222a2b),water:mat(0x4c8995,.24,.14),leaf:mat(0x456c45),leaf2:mat(0x668450),
+  lantern:mat(0xf0c77e,.5),white:mat(0xe6ddca),roof:mat(0x35434a,.78)
+};
+function box(w,h,d,m,x,y,z,parent=scene,cast=true){
+ const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+ mesh.position.set(x,y,z);mesh.castShadow=cast;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+}
+function cylinder(rt,rb,h,m,x,y,z,parent=scene,seg=10){
+ const mesh=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m);
+ mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+}
+function textureCanvas(draw,size=512){
+ const c=document.createElement('canvas');c.width=c.height=size;const ctx=c.getContext('2d');draw(ctx,size);
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return t;
+}
+const roadTex=textureCanvas((ctx,s)=>{
+ ctx.fillStyle='#555957';ctx.fillRect(0,0,s,s);
+ for(let i=0;i<15000;i++){let v=Math.random()*70+65;ctx.fillStyle=`rgba(${v},${v},${v},${Math.random()*.22})`;let x=Math.random()*s,y=Math.random()*s;ctx.fillRect(x,y,Math.random()*2+0.5,Math.random()*2+0.5)}
+ for(let i=0;i<36;i++){ctx.strokeStyle='rgba(25,30,29,.22)';ctx.lineWidth=1+Math.random()*2;ctx.beginPath();let x=Math.random()*s,y=Math.random()*s;ctx.moveTo(x,y);ctx.lineTo(x+Math.random()*28-14,y+Math.random()*24-12);ctx.stroke()}
+});
+const stoneTex=textureCanvas((ctx,s)=>{
+ ctx.fillStyle='#a59d8e';ctx.fillRect(0,0,s,s);
+ const cell=64;
+ for(let y=0;y<s;y+=cell)for(let x=0;x<s;x+=cell){
+  let n=Math.random()*18-9;ctx.fillStyle=`rgb(${165+n},${157+n},${142+n})`;ctx.fillRect(x+2,y+2,cell-4,cell-4);
+  ctx.strokeStyle='rgba(66,59,51,.20)';ctx.strokeRect(x+2,y+2,cell-4,cell-4);
+  ctx.fillStyle='rgba(255,255,255,.10)';ctx.fillRect(x+5,y+5,cell-10,2);
+ }
+});
+const grassTex=textureCanvas((ctx,s)=>{
+ ctx.fillStyle='#71876a';ctx.fillRect(0,0,s,s);
+ for(let i=0;i<9000;i++){let a=Math.random()*.13;ctx.fillStyle=`rgba(${Math.random()>.5?180:25},${Math.random()>.5?205:60},${Math.random()>.5?140:35},${a})`;ctx.fillRect(Math.random()*s,Math.random()*s,2,3)}
+});
+const roadMaterial=new THREE.MeshStandardMaterial({map:roadTex,roughness:.98});
+const stoneMaterial=new THREE.MeshStandardMaterial({map:stoneTex,roughness:.94});
+const grassMaterial=new THREE.MeshStandardMaterial({map:grassTex,roughness:1});
+function plane(w,d,m,x,y,z){const o=new THREE.Mesh(new THREE.PlaneGeometry(w,d),m);o.rotation.x=-Math.PI/2;o.position.set(x,y,z);o.receiveShadow=true;scene.add(o);return o}
+
+// Ground plane, broad walkable avenue, stone sidewalks and a river garden.
+plane(210,230,grassMaterial,0,-.22,0);
+plane(15.5,186,roadMaterial,0,-.08,0);
+plane(4.2,186,stoneMaterial,-9.7,-.045,0);
+plane(4.2,186,stoneMaterial,9.7,-.045,0);
+for(const x of [-7.55,7.55])box(.35,.22,186,M.curb,x,.04,0);
+for(let z=-85;z<90;z+=8){
+ box(.11,.05,.11,M.gold,-7.28,.14,z);box(.11,.05,.11,M.gold,7.28,.14,z);
+}
+// Repeating paving joints to give scale to the street.
+for(let z=-88;z<88;z+=4){box(8.15,.018,.045,mat(0x746f65),-9.7,.018,z,scene,false);box(8.15,.018,.045,mat(0x746f65),9.7,.018,z,scene,false)}
+
+// World props live in groups so we can keep the scene organised.
+const city=new THREE.Group();scene.add(city);
+const collision=[];
+function addCollision(x,z,w,d){collision.push({x,z,w,d})}
+
+// A more detailed custom fallback machiya for when the hosted model cannot load.
+function fallbackMachiya(){
+ const g=new THREE.Group();
+ const wall=mat(0xe0d6c1),timber=mat(0x4b3027),roof=mat(0x34424b),glass=mat(0x344750,.45);
+ box(6.6,5.6,7.8,wall,0,2.8,0,g);
+ for(let y=.2;y<5.5;y+=.22)box(6.7,.07,7.9,timber,0,y,0,g,false);
+ for(let x of [-3.1,3.1])box(.18,5.7,.22,timber,x,2.8,3.95,g);
+ for(let x=-2.8;x<=2.81;x+=.45)box(.09,2.7,.13,timber,x,1.45,4.0,g,false);
+ box(6.8,.16,.2,timber,0,2.85,4.03,g);
+ box(1.9,2.35,.18,glass,0,1.28,4.15,g);
+ // gabled roof halves with a thick eave and decorative ridge
+ const roofGeo=new THREE.BufferGeometry();
+ const verts=[-3.9,5.55,-4.3, 0,7.25,-4.3, 0,7.25,4.3, -3.9,5.55,4.3, 0,7.25,-4.3, 3.9,5.55,-4.3, 3.9,5.55,4.3, 0,7.25,4.3];
+ roofGeo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));roofGeo.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]);roofGeo.computeVertexNormals();
+ const roofMesh=new THREE.Mesh(roofGeo,new THREE.MeshStandardMaterial({color:0x34434d,roughness:.74,side:THREE.DoubleSide}));roofMesh.castShadow=true;roofMesh.receiveShadow=true;g.add(roofMesh);
+ for(let i=-3.5;i<=3.51;i+=.35){
+  const slat=box(.055,.08,8.6,timber,i,6.16,0,g,false);slat.rotation.z=i<0?-.40:.40;
+ }
+ box(8,.2,.3,timber,0,7.2,0,g);
+ // little awning / noren
+ box(4,.15,1.0,roof,0,3.0,4.4,g);
+ for(let x=-1.6;x<=1.61;x+=.8){box(.55,.95,.09,mat(0x354e5a),x,2.35,4.35,g)}
+ // warm window glow
+ const glow=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.7),new THREE.MeshBasicMaterial({color:0xe3b878}));glow.position.set(0,2.0,4.16);g.add(glow);
+ return g;
+}
+
+// Import a real game-ready machiya model from Polyfork's free CDN; clone it along both sides of the lane.
+const loader=new GLTFLoader();
+let machiyaTemplate=null, loadedBuildings=0;
+try{
+ const gltf=await loader.loadAsync('https://polyfork.dev/cdn/machiya-townhouse-3d2d6b.glb');
+ machiyaTemplate=gltf.scene;
+ machiyaTemplate.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){o.material.roughness=.86}}});
+}catch(e){console.warn('Machiya CDN unavailable; procedural house fallback will be used.',e)}
+const houseSlots=[];
+for(let side of [-1,1]){
+ for(let i=0;i<8;i++){
+  const z=-74+i*20+(i%2?3:0);
+  const house=machiyaTemplate?machiyaTemplate.clone(true):fallbackMachiya();
+  house.position.set(side*14.7,0,z);
+  house.rotation.y=side<0?Math.PI/2:-Math.PI/2;
+  const sc=side<0?1.05:1.0;house.scale.setScalar(sc);
+  city.add(house);houseSlots.push(house);loadedBuildings++;
+  addCollision(side*14.7,z,8.5,10.5);
+ }
+}
+// A temple hall / five-tier pagoda built with layered, curved-looking eaves.
+function buildPagoda(x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);city.add(g);
+ cylinder(4.2,4.8,.55,mat(0x8e8778),0,.28,0,g,8);
+ const post=mat(0x873b2c),wall=mat(0xe6dcc7),roof=mat(0x303d45),trim=mat(0xb18a55,.65,.2);
+ for(let level=0;level<5;level++){
+  const y=.9+level*2.15,w=6.3-level*.85,d=6.3-level*.85;
+  box(w*.72,1.5,d*.72,wall,0,y+.74,0,g);
+  for(let sx of [-1,1])for(let sz of [-1,1])box(.18,1.62,.18,post,sx*w*.36,y+.72,sz*d*.36,g);
+  for(let a=0;a<3;a++){box(.09,.08,d*.66,post,(a-1)*w*.2,y+.65,d*.37,g);box(.09,.08,d*.66,post,(a-1)*w*.2,y+1.08,d*.37,g)}
+  // Four-sided upturned eaves represented by broad hip roof panels.
+  const ew=w+1.8,eh=.34,ed=d+1.8;
+  const eave=box(ew,eh,ed,roof,0,y+1.55,0,g);
+  eave.scale.y=1;
+  for(let sx of [-1,1]){
+    const tip=box(.24,.4,.36,trim,sx*(ew/2-.12),y+1.79,0,g);tip.rotation.z=sx*.14;
+  }
+  box(ew+.25,.13,.24,trim,0,y+1.77,0,g);
+  // vertical lattice and door details
+  for(let sx of [-1,1])for(let zf of [-1,1]){
+   box(.12,1.25,.12,post,sx*w*.27,y+.73,zf*d*.27,g);
+  }
+ }
+ cylinder(.11,.2,4.3,trim,0,12.3,0,g,10);
+ for(let i=0;i<4;i++)cylinder(.035,.065,.42,trim,0,14.1+i*.44,0,g,8);
+ return g;
+}
+buildPagoda(-1,-67);
+// Stone steps and torii shrine entrance on a side lane.
+function torii(x,z,scale=1){
+ const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(scale);city.add(g);
+ const red=mat(0x9e3d2e),black=mat(0x3a2b25);
+ for(let px of [-2.5,2.5]){cylinder(.3,.37,5.5,red,px,2.75,0,g,10);cylinder(.37,.37,.15,black,px,5.25,0,g,10)}
+ const cross=box(6.6,.42,.65,red,0,5.25,0,g);cross.rotation.z=.025;
+ box(6.0,.25,.5,black,0,5.55,0,g);
+ box(7.2,.27,.8,red,0,5.82,0,g);
+ box(.8,.28,.95,black,-3.1,5.82,0,g);box(.8,.28,.95,black,3.1,5.82,0,g);
+}
+torii(-22,22,1.05);
+for(let i=0;i<7;i++){box(4,.08,1.0,M.curb,-22,.08,27+i*1.15,city);}
+
+// River, stone embankment, footbridge and riverside walkway.
+plane(128,13,new THREE.MeshStandardMaterial({color:0x4c8995,roughness:.25,metalness:.12}),0,-.13,80);
+for(let x=-63;x<=63;x+=4){
+ box(.12,.42,.12,M.wood,x,.12,72,city);box(.12,.42,.12,M.wood,x,.12,88,city);
+}
+box(18,.36,5.4,mat(0x918978),0,.18,80,city);
+for(let x=-8;x<=8;x+=2){cylinder(.06,.06,.9,M.wood,x,.8,77.5,city,6);cylinder(.06,.06,.9,M.wood,x,.8,82.5,city,6)}
+box(18,.17,.18,M.wood,0,1.25,77.5,city);box(18,.17,.18,M.wood,0,1.25,82.5,city);
+
+// Multi-layer trees with varied canopy clusters, blossom colour and visible trunks.
+function tree(x,z,s=1,blossom=false){
+ const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(s);city.add(g);
+ cylinder(.22,.38,3.4,mat(0x59402f),0,1.7,0,g,8);
+ const palette=blossom?[0xc9879c,0xe1a8b4,0xc77f93]:[0x3d6846,0x5b824e,0x77935d];
+ for(let i=0;i<9;i++){
+  const a=i*2.399,rad=(i%3)*.55;
+  const mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(1.25-(i%3)*.1,1),mat(palette[i%3]));
+  mesh.position.set(Math.cos(a)*rad,2.6+(i%4)*.55,Math.sin(a)*rad);mesh.scale.set(1.05,.9,1);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);
+ }
+ return g;
+}
+for(let z=-82;z<88;z+=14){tree(-25,z,1.05,(z%28===0));tree(25,z,.9,false)}
+for(let x=-60;x<65;x+=11){tree(x,58,.8,true)}
+// Garden stones and bamboo-like planting near the shrine.
+for(let i=0;i<20;i++){
+ const x=-31+Math.random()*9,z=15+Math.random()*29;
+ cylinder(.035,.06,1.5,mat(0x5d7951),x,.75,z,city,6);
+ for(let k=0;k<3;k++){const leaf=new THREE.Mesh(new THREE.ConeGeometry(.16,1.2,5),mat(0x456e48));leaf.position.set(x+(Math.random()-.5)*.4,1.4+k*.12,z);leaf.rotation.z=(Math.random()-.5)*.7;city.add(leaf)}
+}
+// Kyoto-style street lanterns and warm light accents.
+for(let z=-60;z<64;z+=18){
+ for(const x of [-7.2,7.2]){
+  cylinder(.12,.16,2.25,M.wood,x,1.1,z,city,8);
+  box(.82,.7,.82,M.lantern,x,2.55,z,city);
+  box(.96,.12,.96,M.dark,x,2.97,z,city);
+  const cap=box(.78,.12,.78,M.dark,x,3.32,z,city);cap.rotation.y=Math.PI/4;
+  const lamp=new THREE.PointLight(0xffbd6b,.65,8);lamp.position.set(x,2.55,z);city.add(lamp);
+ }
+}
+// Background wooded ridgelines to give the district a larger sense of place.
+for(let i=0;i<28;i++){
+ const h=9+Math.random()*15,r=8+Math.random()*13;
+ const hill=new THREE.Mesh(new THREE.ConeGeometry(r,h,7),mat(i%2?0x647d73:0x738a79));
+ hill.position.set(-100+Math.random()*200,h/2-3,-130-Math.random()*40);
+ hill.receiveShadow=true;scene.add(hill);
+}
+
+// Tourist character: use a proper rigged GLB model with animation, not the old capsule person.
+const player=new THREE.Group();scene.add(player);
+let characterMixer=null,characterReady=false,walkAction=null,idleAction=null;
+function makeFallbackTourist(){
+ const g=new THREE.Group();
+ const skin=mat(0xc98b67),shirt=mat(0xe1d3b4),shorts=mat(0x687a59),shoe=mat(0x5b4c3e),hat=mat(0xb99b65),bag=mat(0x9c6038);
+ const capsule=(r,l,m,x,y,z)=>{const o=new THREE.Mesh(new THREE.CapsuleGeometry(r,l,5,9),m);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o};
+ capsule(.34,.58,shirt,0,1.23,0);
+ const neck=cylinder(.11,.12,.18,skin,0,1.68,0,g,10);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.25,16,12),skin);head.position.y=1.9;head.castShadow=true;g.add(head);
+ const hair=new THREE.Mesh(new THREE.SphereGeometry(.26,14,8,0,Math.PI*2,0,Math.PI*.5),mat(0x5a4638));hair.position.y=1.99;g.add(hair);
+ const brim=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.07,20),hat);brim.position.y=2.12;g.add(brim);
+ const crown=new THREE.Mesh(new THREE.CylinderGeometry(.23,.27,.25,16),hat);crown.position.y=2.25;g.add(crown);
+ const backpack=box(.48,.62,.25,bag,0,1.22,-.35,g);backpack.castShadow=true;
+ const arms=[],legs=[];
+ for(let side of [-1,1]){
+  const a=new THREE.Group();a.position.set(side*.4,1.48,0);g.add(a);
+  capsule(.13,.32,shirt,side*.4,1.2,0); // decorative fallback limb
+  const upper=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.36,5,8),shirt);upper.position.y=-.25;upper.castShadow=true;a.add(upper);
+  const fore=new THREE.Mesh(new THREE.CapsuleGeometry(.095,.32,5,8),skin);fore.position.set(0,-.57,.02);fore.castShadow=true;a.add(fore);arms.push(a);
+  const leg=new THREE.Group();leg.position.set(side*.17,.82,0);g.add(leg);
+  const thigh=new THREE.Mesh(new THREE.CapsuleGeometry(.14,.38,5,8),shorts);thigh.position.y=-.25;thigh.castShadow=true;leg.add(thigh);
+  const shin=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.32,5,8),skin);shin.position.y=-.57;shin.castShadow=true;leg.add(shin);
+  const boot=box(.25,.15,.42,shoe,0,-.82,.1,leg);legs.push(leg);
+ }
+ const cameraBody=box(.2,.15,.12,mat(0x252c2f),.34,1.44,.24,g);cameraBody.rotation.z=-.2;
+ g.userData.limbs={arms,legs};return g;
+}
+const fallback=makeFallbackTourist();player.add(fallback);
+try{
+ const gltf=await loader.loadAsync('https://polyfork.dev/cdn/visitor-with-a-camera-base.glb');
+ player.remove(fallback);
+ const model=gltf.scene;
+ const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
+ const scale=1.82/(size.y||1.93);model.scale.setScalar(scale);
+ const scaledBounds=new THREE.Box3().setFromObject(model);
+ model.position.y-=scaledBounds.min.y;
+ model.rotation.y=Math.PI;
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){o.material.roughness=.82}}});
+ player.add(model);
+ if(gltf.animations&&gltf.animations.length){
+  characterMixer=new THREE.AnimationMixer(model);
+  const walk=gltf.animations.find(c=>/walk|move/i.test(c.name));
+  const idle=gltf.animations.find(c=>/idle|stand/i.test(c.name));
+  if(walk){walkAction=characterMixer.clipAction(walk);walkAction.play()}
+  if(idle){idleAction=characterMixer.clipAction(idle);if(!walk)idleAction.play()}
+  if(!walk&&!idle){walkAction=characterMixer.clipAction(gltf.animations[0]);}
+ }
+ characterReady=true;
+}catch(e){console.warn('Tourist model could not load; detailed fallback is active.',e)}
+player.position.set(0,0,6);
+const startFacing=Math.PI;player.rotation.y=startFacing;
+
+// Collision zones for building rows and district boundaries.
+const worldBounds={minX:-34,maxX:34,minZ:-100,maxZ:100};
+function collides(x,z){
+ if(x<worldBounds.minX||x>worldBounds.maxX||z<worldBounds.minZ||z>worldBounds.maxZ)return true;
+ for(const c of collision){if(Math.abs(x-c.x)<c.w/2+0.5&&Math.abs(z-c.z)<c.d/2+0.5)return true}
+ return false;
+}
+const targets=[
+ {name:'Five-tier pagoda',pos:new THREE.Vector3(-1,-61,0)},
+ {name:'Vermilion torii gate',pos:new THREE.Vector3(-22,22,0)},
+ {name:'Kamogawa river bridge',pos:new THREE.Vector3(0,78,0)}
+];
+const visited=new Set();
+function toast(text){const el=document.getElementById('toast');el.textContent=text;el.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display='none',2300)}
+function visit(){
+ let best=-1,dist=1e9;
+ targets.forEach((t,i)=>{if(visited.has(i))return;let d=player.position.distanceTo(t.pos);if(d<dist){dist=d;best=i}});
+ if(best>=0&&dist<15){visited.add(best);document.getElementById('discoveries').textContent=`${visited.size} / 3 discoveries`;toast('Discovered: '+targets[best].name+' ✨')}
+ else toast('Keep exploring — get closer to a landmark.');
+}
+document.getElementById('visit').addEventListener('click',visit);
+document.getElementById('menuBtn').addEventListener('click',()=>toast('Explore mode · Flying will arrive in a later update.'));
+
+// Touch controls: separate movement and camera sticks, each captures its own pointer.
+let moveX=0,moveY=0,lookId=null,lookX=0,lookY=0,cameraYaw=0,cameraPitch=-.13;
+const stickArea=document.getElementById('stickArea'),stick=document.getElementById('stick');
+let stickId=null;
+stickArea.addEventListener('pointerdown',e=>{e.preventDefault();stickId=e.pointerId;stickArea.setPointerCapture(stickId);updateMove(e)});
+stickArea.addEventListener('pointermove',e=>{if(e.pointerId===stickId){e.preventDefault();updateMove(e)}});
+function updateMove(e){const r=stickArea.getBoundingClientRect();let dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,len=Math.hypot(dx,dy),max=42;if(len>max){dx=dx/len*max;dy=dy/len*max}moveX=dx/max;moveY=dy/max;stick.style.transform=`translate(${dx}px,${dy}px)`}
+function resetMove(){stickId=null;moveX=moveY=0;stick.style.transform=''}
+stickArea.addEventListener('pointerup',resetMove);stickArea.addEventListener('pointercancel',resetMove);
+const lookArea=document.getElementById('lookArea'),lookKnob=document.getElementById('lookKnob');
+let lookStickId=null,lastLookX=0,lastLookY=0;
+function rotateLook(dx,dy){cameraYaw-=dx*.008;cameraPitch=THREE.MathUtils.clamp(cameraPitch-dy*.006,-.52,.28)}
+lookArea.addEventListener('pointerdown',e=>{e.preventDefault();lookStickId=e.pointerId;lookArea.setPointerCapture(lookStickId);lastLookX=e.clientX;lastLookY=e.clientY});
+lookArea.addEventListener('pointermove',e=>{if(e.pointerId!==lookStickId)return;e.preventDefault();rotateLook(e.clientX-lastLookX,e.clientY-lastLookY);lastLookX=e.clientX;lastLookY=e.clientY;const r=lookArea.getBoundingClientRect();let dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,len=Math.hypot(dx,dy),max=31;if(len>max){dx=dx/len*max;dy=dy/len*max}lookKnob.style.transform=`translate(${dx}px,${dy}px)`});
+function resetLook(){lookStickId=null;lookKnob.style.transform=''}
+lookArea.addEventListener('pointerup',resetLook);lookArea.addEventListener('pointercancel',resetLook);
+// Desktop drag camera control.
+let dragId=null,dragX=0,dragY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;dragId=e.pointerId;dragX=e.clientX;dragY=e.clientY;renderer.domElement.setPointerCapture(dragId)});
+renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerId!==dragId)return;rotateLook(e.clientX-dragX,e.clientY-dragY);dragX=e.clientX;dragY=e.clientY});
+renderer.domElement.addEventListener('pointerup',e=>{if(e.pointerId===dragId)dragId=null});
+renderer.domElement.addEventListener('pointercancel',e=>{if(e.pointerId===dragId)dragId=null});
+const keys={};
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e')visit()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+// Smooth follow camera with a modest shoulder offset.
+const clock=new THREE.Clock();
+const cameraTarget=new THREE.Vector3();
+const cameraDesired=new THREE.Vector3();
+let walkPhase=0;
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ let ix=moveX,iy=moveY;
+ if(keys.a||keys.arrowleft)ix-=1;if(keys.d||keys.arrowright)ix+=1;
+ if(keys.w||keys.arrowup)iy-=1;if(keys.s||keys.arrowdown)iy+=1;
+ const len=Math.hypot(ix,iy);if(len>1){ix/=len;iy/=len}
+ const forward=new THREE.Vector3(-Math.sin(cameraYaw),0,-Math.cos(cameraYaw));
+ const right=new THREE.Vector3(Math.cos(cameraYaw),0,-Math.sin(cameraYaw));
+ const velocity=forward.clone().multiplyScalar(-iy).add(right.multiplyScalar(ix));
+ const moving=velocity.lengthSq()>.002;
+ if(moving){
+  velocity.normalize();const speed=6.2;
+  const nx=player.position.x+velocity.x*speed*dt,nz=player.position.z+velocity.z*speed*dt;
+  if(!collides(nx,player.position.z))player.position.x=nx;
+  if(!collides(player.position.x,nz))player.position.z=nz;
+  player.rotation.y=Math.atan2(-velocity.x,-velocity.z);
+  walkPhase+=dt*9.5;
+ }else walkPhase*=Math.max(0,1-dt*7);
+ if(characterMixer){if(walkAction)walkAction.timeScale=moving?1:0.35;characterMixer.update(dt)}
+ else if(fallback.userData.limbs){
+  const sw=moving?Math.sin(walkPhase)*.46:0;
+  fallback.userData.limbs.legs[0].rotation.x=sw;fallback.userData.limbs.legs[1].rotation.x=-sw;
+  fallback.userData.limbs.arms[0].rotation.x=-sw*.8;fallback.userData.limbs.arms[1].rotation.x=sw*.8;
+ }
+ // The follow camera orbits independently with the LOOK stick.
+ const distance=7.5;
+ const offset=new THREE.Vector3(Math.sin(cameraYaw)*distance,3.25+cameraPitch*4,Math.cos(cameraYaw)*distance);
+ cameraDesired.copy(player.position).add(offset);
+ camera.position.lerp(cameraDesired,1-Math.pow(.001,dt));
+ cameraTarget.set(player.position.x,player.position.y+1.25,player.position.z);
+ camera.lookAt(cameraTarget);
+ renderer.render(scene,camera);
+}
+animate();
+function resize(){
+ camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.45));
+}
+addEventListener('resize',resize);
+addEventListener('orientationchange',()=>setTimeout(resize,250));
+document.getElementById('play').addEventListener('click',async()=>{
+ const start=document.getElementById('start');
+ start.style.display='none';
+ document.getElementById('credits').style.display='block';
+ try {
+   if(document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+   if(screen.orientation?.lock) await screen.orientation.lock('landscape');
+ } catch(e) { /* Fullscreen/orientation locking is optional on mobile browsers. */ }
+ resize();
+ toast('Welcome to Kyoto — enjoy exploring!');
+});
+document.getElementById('loading').textContent='World ready · 3D traveller and Kyoto street assets load from their free model hosts.';
+</script>
+</body>
+</html>
