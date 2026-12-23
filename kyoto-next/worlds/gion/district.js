@@ -509,7 +509,7 @@ function buildMachiya(scene, x, z, side, variant = 0) {
   return g;
 }
 
-// --- MOBILE-OPTIMIZED STREET LA// --- MOBILE-OPTIMIZED STREET LANTERN (NO PER-LANTERN POINTLIGHTS) ---
+// --- MOBILE-OPTIMIZED STREET LANTERN (NO PER-LANTERN POINTLIGHTS) ---
 function buildLantern(scene, x, z) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
@@ -568,6 +568,94 @@ function buildSakura(scene, x, z, scale = 1) {
   }
 }
 
+// --- SCULPTED 360° MOUNTAIN RIDGES (REPLACES SPHERE BLOBS) ---
+function buildMountainRidge(scene, radius, baseH, amp, segs, baseHex, peakHex, phase) {
+  const positions = [], colors = [], indices = [];
+  const cBase = new THREE.Color(baseHex), cPeak = new THREE.Color(peakHex);
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const h = baseH + Math.sin(a * 3 + phase) * amp * 0.46 + Math.cos(a * 7 - phase * 1.3) * amp * 0.34 + Math.sin(a * 13 + phase) * amp * 0.16;
+    const rOut = radius + Math.sin(a * 5 + phase) * 10;
+    const cos = Math.cos(a), sin = Math.sin(a);
+    positions.push(cos * (rOut - 22), -3, sin * (rOut - 22));
+    colors.push(cBase.r, cBase.g, cBase.b);
+    positions.push(cos * rOut, Math.max(4, h), sin * rOut);
+    colors.push(cPeak.r, cPeak.g, cPeak.b);
+  }
+  for (let i = 0; i < segs; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    indices.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  scene.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, side: THREE.DoubleSide })));
+}
+
+// --- DETAILED 5-TIER YASAKA PAGODA ---
+function buildPagoda(scene, x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  scene.add(g);
+
+  box(g, 8.6, 0.45, 8.6, M.stone, 0, 0.22, 0, true);
+  box(g, 7.6, 0.38, 7.6, M.curb, 0, 0.62, 0, true);
+
+  for (let lvl = 0; lvl < 5; lvl++) {
+    const y = 0.8 + lvl * 2.15;
+    const w = 5.6 - lvl * 0.68;
+    box(g, w * 0.72, 1.42, w * 0.72, M.white, 0, y + 0.71, 0, true);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        box(g, 0.2, 1.5, 0.2, M.vermilion, sx * w * 0.37, y + 0.71, sz * w * 0.37, false);
+      }
+    }
+    const roof = new THREE.Mesh(new THREE.ConeGeometry((w + 2.2) * 0.72, 0.88, 4), M.tileRoof);
+    roof.position.set(0, y + 1.82, 0);
+    roof.rotation.y = Math.PI / 4;
+    roof.castShadow = true;
+    g.add(roof);
+    box(g, w + 1.3, 0.14, w + 1.3, M.woodDark, 0, y + 1.42, 0, false);
+  }
+  cyl(g, 0.07, 0.16, 4.0, M.gold, 0, 13.0, 0, 10, false);
+  const jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), M.gold);
+  jewel.position.set(0, 15.1, 0);
+  g.add(jewel);
+}
+
+// --- MAIN EXPORT: BUILD UPGRADED GION DISTRICT ---
+export function buildGion(scene) {
+  // Ground & PBR Cobblestone Street + Sidewalks
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(340, 340), makeTiledPBR(grassDiff, 48, 48, { roughness: 0.94 }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.18;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(10.4, 86),
+    makeTiledPBR(pavingDiff, 3.2, 26, { bumpTex: pavingBump, bumpScale: 0.055, roughTex: pavingRough, roughness: 0.86, metalness: 0.12 })
+  );
+  road.rotation.x = -Math.PI / 2;
+  road.position.set(0, 0.0, -6);
+  road.receiveShadow = true;
+  scene.add(road);
+
+  const sidewalkMat = makeTiledPBR(stoneDiff, 1.4, 30, { roughness: 0.72 });
+  for (const sx of [-6.9, 6.9]) {
+    const sw = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 86), sidewalkMat);
+    sw.rotation.x = -Math.PI / 2;
+    sw.position.set(sx, 0.015, -6);
+    sw.receiveShadow = true;
+    scene.add(sw);
+    box(scene, 0.22, 0.09, 86, M.dark, sx > 0 ? 5.25 : -5.25, 0.01, -6, false);
+  }
+
+  // Reflective Wet Street Puddles
+  const puddleMat = new THREE.MeshPhysicalMaterial({
+    color: 0x2d3a4e, roughness: 0.04, metalness: 0.28, clearcoat: 1.0, clearcoatRoughness: 0.04, transparent: true, opacity: 0.52
   });
   for (let i = 0; i < 8; i++) {
     const pGeo = new THREE.CircleGeometry(0.95 + (i % 3) * 0.35, 14);
